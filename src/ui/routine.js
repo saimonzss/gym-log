@@ -51,7 +51,10 @@ function exerciseRow(d, ex, ctx) {
   const row = document.createElement('div');
   row.className = 'exercise';
   row.innerHTML = `
-    <input class="ex-name" type="text" placeholder="Ejercicio" aria-label="Ejercicio">
+    <div class="ex-row-head">
+      <span class="ex-badge" aria-hidden="true"></span>
+      <input class="ex-name" type="text" placeholder="Nombre del ejercicio" aria-label="Ejercicio">
+    </div>
     <div class="ex-nums">
       <label><span class="small-label">Series</span><input class="ex-sets" type="number" inputmode="numeric" min="1"></label>
       <span class="times">×</span>

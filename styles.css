@@ -126,11 +126,18 @@ input[type=text], input[type=number], select { min-height: 46px; width: 100%; pa
 .rest-toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .2s ease; }
 .rest-toggle:checked { background: var(--blue); }
 .rest-toggle:checked::after { transform: translateX(18px); }
-.exercise { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
-.ex-nums { display: flex; align-items: flex-end; gap: 8px; margin-top: 8px; }
+/* Each routine exercise is its own numbered block, so long days stay easy to scan. */
+.exercises { counter-reset: ex; display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.exercises:empty { display: none; }
+.exercise { counter-increment: ex; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--blue) 6%, var(--card)); }
+.ex-row-head { display: flex; align-items: center; gap: 10px; }
+.ex-badge { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--blue); color: var(--on-blue); font-weight: 800; font-size: 15px; }
+.ex-badge::before { content: counter(ex); }
+.ex-row-head .ex-name { flex: 1; min-width: 0; font-weight: 750; font-size: 16px; padding: 0 10px; }
+.ex-nums { display: flex; align-items: flex-end; gap: 8px; margin-top: 10px; padding-left: 42px; }
 .ex-nums label { flex: 1; }
 .ex-nums .times { padding-bottom: 12px; color: var(--muted); font-weight: 800; }
-.remove-exercise { border: 0; background: transparent; font-size: 18px; }
+.remove-exercise { flex: none; border: 0; background: transparent; font-size: 18px; padding: 0; }
 .add-exercise { margin-top: 14px; }
 
 /* App chrome */
