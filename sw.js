@@ -1,5 +1,5 @@
 // Bump VERSION on every deploy so phones fetch the new files.
-const VERSION = 'gymlog-v8';
+const VERSION = 'gymlog-v9';
 const FILES = [
   './',
   'index.html',
@@ -8,6 +8,7 @@ const FILES = [
   'src/app.js',
   'src/backup.js',
   'src/logic.js',
+  'src/stats.js',
   'src/storage.js',
   'src/validate.js',
   'src/ui/backup-screen.js',

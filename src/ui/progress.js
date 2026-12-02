@@ -1,5 +1,6 @@
 import { weightSeries, personalRecord, trainedDates, localDateISO } from '../logic.js';
 import { formatKg } from './today.js';
+import { weeklyVolume, windowTotals, strengthChange, stalledExercises } from '../stats.js';
 
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 let selectedEx = null;
@@ -28,6 +29,9 @@ export function render(container, ctx) {
     container.insertAdjacentHTML('beforeend', '<div class="card"><p class="muted" style="margin:0">Todavía no hay sesiones. Tu progreso aparece acá cuando registres entrenamientos.</p></div>');
     return;
   }
+  container.appendChild(sectionLabel('General'));
+  container.appendChild(overall(sessions));
+  container.appendChild(sectionLabel('Por ejercicio'));
   const names = exerciseNames(sessions);
   if (!names.has(selectedEx)) selectedEx = [...names.keys()][0];
   month = month || localDateISO().slice(0, 7);
@@ -63,6 +67,107 @@ export function render(container, ctx) {
   }
   container.appendChild(card);
   container.appendChild(calendar(sessions, again));
+}
+
+const kgFormat = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
+const pctText = (p) => `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(1).replace('.', ',')} %`;
+const trendClass = (p) => (p > 0 ? 'up' : p < 0 ? 'down' : '');
+
+function sectionLabel(text) {
+  const h = document.createElement('h2');
+  h.className = 'section-label';
+  h.textContent = text;
+  return h;
+}
+
+// Whole-body view first: estimated strength across exercises, volume and sets, weekly trend, stalls.
+function overall(sessions) {
+  const card = document.createElement('section');
+  card.className = 'card overall';
+  const strength = strengthChange(sessions);
+  const head = document.createElement('div');
+  head.className = 'overall-headline';
+  if (strength.total) {
+    head.innerHTML = `<strong class="big ${trendClass(strength.avgPct)}"></strong><span class="lead"></span><span class="muted caption"></span>`;
+    head.querySelector('.big').textContent = pctText(strength.avgPct);
+    head.querySelector('.lead').textContent = `Mejoraste en ${strength.improved} de ${strength.total} ${strength.total === 1 ? 'ejercicio' : 'ejercicios'}`;
+    head.querySelector('.caption').textContent = 'Fuerza estimada promedio: tu última sesión de cada ejercicio contra la de hace unas 4 semanas (o la primera, si llevás menos tiempo).';
+  } else {
+    head.innerHTML = '<span class="lead">Todavía no hay con qué comparar</span><span class="muted caption">Necesitás al menos 2 sesiones de un mismo ejercicio con peso para ver tu mejora de fuerza.</span>';
+  }
+  card.appendChild(head);
+
+  const { recent, previous } = windowTotals(sessions, localDateISO());
+  const delta = (now, before) => (before > 0 ? ((now - before) / before) * 100 : null);
+  const tiles = document.createElement('div');
+  tiles.className = 'tiles overall-tiles';
+  for (const [label, value, d] of [
+    ['Volumen 4 sem.', `${kgFormat.format(recent.volume)} kg`, delta(recent.volume, previous.volume)],
+    ['Series 4 sem.', String(recent.sets), delta(recent.sets, previous.sets)],
+  ]) {
+    const tile = document.createElement('p');
+    tile.className = 'tile';
+    tile.innerHTML = '<span class="small-label"></span><strong></strong><span class="delta"></span>';
+    tile.querySelector('.small-label').textContent = label;
+    tile.querySelector('strong').textContent = value;
+    const dEl = tile.querySelector('.delta');
+    dEl.textContent = d === null ? 'sin datos previos' : `${pctText(d)} vs. 4 sem. previas`;
+    if (d !== null) dEl.classList.add(trendClass(d));
+    tiles.appendChild(tile);
+  }
+  card.appendChild(tiles);
+
+  const weeks = weeklyVolume(sessions, localDateISO(), 8);
+  const t = document.createElement('p');
+  t.className = 'small-label';
+  t.style.margin = '16px 0 0';
+  t.textContent = 'Volumen por semana · el número son las series';
+  card.append(t, volumeChart(weeks));
+
+  const stalled = stalledExercises(sessions);
+  const st = document.createElement('div');
+  st.className = 'stalled';
+  if (stalled.length) {
+    st.innerHTML = '<p class="small-label">Estancados</p><ul></ul>';
+    for (const x of stalled) {
+      const li = document.createElement('li');
+      li.textContent = `${x.name} · ${x.sessions} sesiones sin mejorar`;
+      st.querySelector('ul').appendChild(li);
+    }
+  } else {
+    st.innerHTML = '<p class="muted" style="margin:0">Ningún ejercicio estancado.</p>';
+  }
+  card.appendChild(st);
+  return card;
+}
+
+function volumeChart(weeks) {
+  const W = 340, H = 150, L = 8, R = 8, T = 18, B = 22;
+  const max = Math.max(1, ...weeks.map((w) => w.volume));
+  const slot = (W - L - R) / weeks.length;
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'volume-chart');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `Volumen de las últimas ${weeks.length} semanas`);
+  const el = (name, attrs, text) => {
+    const n = document.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text !== undefined) n.textContent = text;
+    svg.appendChild(n);
+  };
+  el('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, stroke: 'var(--line)', 'stroke-width': 1 });
+  weeks.forEach((w, i) => {
+    const h = w.volume ? Math.max(3, ((H - T - B) * w.volume) / max) : 0;
+    const x = L + i * slot + slot * 0.18;
+    const last = i === weeks.length - 1;
+    el('rect', { class: 'week-bar', x, y: H - B - h, width: slot * 0.64, height: h, rx: 5, fill: last ? 'var(--blue)' : 'color-mix(in srgb, var(--blue) 45%, var(--card))' });
+    if (w.sets) el('text', { x: x + slot * 0.32, y: H - B - h - 5, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' }, String(w.sets));
+  });
+  el('text', { x: L, y: H - 6, 'font-size': 11, fill: 'var(--muted)' }, shortDate(weeks[0].week));
+  el('text', { x: W - R, y: H - 6, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)' }, 'esta semana');
+  return svg;
 }
 
 function chart(series) {
