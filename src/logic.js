@@ -24,15 +24,43 @@ export function prefillSets(sessions, exerciseId, targetSets, targetReps) {
   return sets.slice(0, targetSets);
 }
 
+// Double progression (ACSM: add load once every set beats the target by 1–2 reps).
+// The rep target is the floor of the range; the ceiling is target + REPS_ABOVE_TARGET.
+// Only the latest session with done sets counts. settings.progressionSessions is kept in saved data
+// for backup compatibility but no longer used.
+const REPS_ABOVE_TARGET = 2;
+
+// Smallest sensible jump: 2.5 kg for bars and machines, less for light dumbbells (keeps it near 10 %).
+function weightStep(weight, settings) {
+  if (weight >= 20) return settings.progressionStepKg;
+  return weight >= 10 ? 2 : 1;
+}
+
+// Latest entry of the exercise if every target set is done at one weight; otherwise null.
+function lastCleanEntry(sessions, exerciseId) {
+  const last = exerciseHistory(sessions, exerciseId)[0];
+  if (!last || last.sets.length < last.targetSets || !last.sets.every((x) => x.done)) return null;
+  const weight = last.sets[0].weight;
+  return last.sets.every((x) => x.weight === weight) ? { entry: last, weight } : null;
+}
+
 export function suggestWeightIncrease(sessions, exerciseId, settings) {
-  const recent = exerciseHistory(sessions, exerciseId).slice(0, settings.progressionSessions);
-  if (recent.length < settings.progressionSessions) return { suggest: false };
-  const weight = recent[0].sets[0].weight;
-  if (!(weight > 0)) return { suggest: false };
-  const ok = recent.every((e) =>
-    e.sets.length >= e.targetSets &&
-    e.sets.every((x) => x.done && x.weight === weight && x.reps >= e.targetReps));
-  return ok ? { suggest: true, newWeight: weight + settings.progressionStepKg } : { suggest: false };
+  const clean = lastCleanEntry(sessions, exerciseId);
+  if (!clean || !(clean.weight > 0)) return { suggest: false };
+  const goal = clean.entry.targetReps + REPS_ABOVE_TARGET;
+  if (!clean.entry.sets.every((x) => x.reps >= goal)) return { suggest: false };
+  return { suggest: true, newWeight: Math.round((clean.weight + weightStep(clean.weight, settings)) * 100) / 100 };
+}
+
+// While the weight hint does not apply yet: all sets reached the target, so aim one rep above the weakest set.
+export function suggestRepIncrease(sessions, exerciseId) {
+  const clean = lastCleanEntry(sessions, exerciseId);
+  if (!clean) return { suggest: false };
+  const { entry, weight } = clean;
+  const weakest = Math.min(...entry.sets.map((x) => x.reps));
+  if (weakest < entry.targetReps) return { suggest: false };
+  if (weight > 0 && weakest >= entry.targetReps + REPS_ABOVE_TARGET) return { suggest: false };
+  return { suggest: true, reps: weakest + 1 };
 }
 
 export function startOrResumeSession(state, dateISO) {

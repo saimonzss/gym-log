@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultState } from '../src/storage.js';
 import {
-  localDateISO, startOrResumeSession, prefillSets, suggestWeightIncrease,
+  localDateISO, startOrResumeSession, prefillSets, suggestWeightIncrease, suggestRepIncrease,
   personalRecord, weightSeries, trainedDates,
 } from '../src/logic.js';
 
@@ -49,43 +49,6 @@ test('prefillSets matches by exerciseId so renaming does not break history', () 
   const sessions = [sess('2026-11-08', full(60), { name: 'Nombre viejo' })];
   assert.equal(prefillSets(sessions, 'ex1', 3, 8)[0].weight, 60);
   assert.equal(prefillSets(sessions, 'otro', 3, 8)[0].weight, 0);
-});
-
-test('suggestWeightIncrease suggests +2.5 after 3 matching sessions', () => {
-  const sessions = ['2026-11-01', '2026-11-04', '2026-11-08'].map((d) => sess(d, full(60)));
-  assert.deepEqual(suggestWeightIncrease(sessions, 'ex1', settings), { suggest: true, newWeight: 62.5 });
-});
-
-test('suggestWeightIncrease is false with only 2 sessions', () => {
-  const sessions = ['2026-11-04', '2026-11-08'].map((d) => sess(d, full(60)));
-  assert.equal(suggestWeightIncrease(sessions, 'ex1', settings).suggest, false);
-});
-
-test('suggestWeightIncrease is false when weights differ between sessions', () => {
-  const sessions = [sess('2026-11-01', full(57.5)), sess('2026-11-04', full(60)), sess('2026-11-08', full(60))];
-  assert.equal(suggestWeightIncrease(sessions, 'ex1', settings).suggest, false);
-});
-
-test('suggestWeightIncrease is false when a set was not done', () => {
-  const sessions = [sess('2026-11-01', full(60)), sess('2026-11-04', full(60)),
-    sess('2026-11-08', [[60, 8, true], [60, 8, true], [60, 8, false]])];
-  assert.equal(suggestWeightIncrease(sessions, 'ex1', settings).suggest, false);
-});
-
-test('suggestWeightIncrease is false when reps are below target', () => {
-  const sessions = [sess('2026-11-01', full(60)), sess('2026-11-04', full(60)), sess('2026-11-08', full(60, 7))];
-  assert.equal(suggestWeightIncrease(sessions, 'ex1', settings).suggest, false);
-});
-
-test('suggestWeightIncrease is false when weight is 0', () => {
-  const sessions = ['2026-11-01', '2026-11-04', '2026-11-08'].map((d) => sess(d, full(0)));
-  assert.equal(suggestWeightIncrease(sessions, 'ex1', settings).suggest, false);
-});
-
-test('suggestWeightIncrease ignores an untouched current session', () => {
-  const sessions = ['2026-11-01', '2026-11-04', '2026-11-08'].map((d) => sess(d, full(60)));
-  sessions.push(sess('2026-11-10', [[60, 8, false], [60, 8, false], [60, 8, false]]));
-  assert.equal(suggestWeightIncrease(sessions, 'ex1', settings).suggest, true);
 });
 
 test('startOrResumeSession returns null on rest day (Sunday)', () => {
@@ -226,4 +189,55 @@ test('resuming a day that became a rest day returns the saved session unchanged'
   const first = savedToday(state, '2026-11-16');
   state.routine[1].rest = true;
   assert.deepEqual(startOrResumeSession(state, '2026-11-16'), first);
+});
+
+// --- double progression: reps first, then weight ---
+const reps = (w, r) => [[w, r, true], [w, r, true], [w, r, true]]; // 3 done sets, target 3x8 in sess()
+
+test('weight hint after ONE session with every set 2 reps over target', () => {
+  assert.deepEqual(suggestWeightIncrease([sess('2026-11-08', reps(60, 10))], 'ex1', settings), { suggest: true, newWeight: 62.5 });
+});
+
+test('no weight hint when a set is only 1 rep over target', () => {
+  const s = sess('2026-11-08', [[60, 10, true], [60, 10, true], [60, 9, true]]);
+  assert.equal(suggestWeightIncrease([s], 'ex1', settings).suggest, false);
+});
+
+test('only the latest session counts for the weight hint', () => {
+  const sessions = [sess('2026-11-01', reps(60, 10)), sess('2026-11-08', reps(60, 8))];
+  assert.equal(suggestWeightIncrease(sessions, 'ex1', settings).suggest, false);
+});
+
+test('no weight hint with an unfinished set, mixed weights, or weight 0', () => {
+  assert.equal(suggestWeightIncrease([sess('2026-11-08', [[60, 10, true], [60, 10, true], [60, 10, false]])], 'ex1', settings).suggest, false);
+  assert.equal(suggestWeightIncrease([sess('2026-11-08', [[60, 10, true], [57.5, 10, true], [60, 10, true]])], 'ex1', settings).suggest, false);
+  assert.equal(suggestWeightIncrease([sess('2026-11-08', reps(0, 12))], 'ex1', settings).suggest, false);
+});
+
+test('weight hint ignores an untouched current session', () => {
+  const sessions = [sess('2026-11-08', reps(60, 10)), sess('2026-11-10', [[60, 8, false], [60, 8, false], [60, 8, false]])];
+  assert.equal(suggestWeightIncrease(sessions, 'ex1', settings).suggest, true);
+});
+
+test('weight hint step: 2.5 kg from 20 kg up, 2 kg from 10 kg, 1 kg below', () => {
+  const step = (w) => suggestWeightIncrease([sess('2026-11-08', reps(w, 10))], 'ex1', settings).newWeight;
+  assert.equal(step(20), 22.5);
+  assert.equal(step(12), 14);
+  assert.equal(step(8), 9);
+});
+
+test('rep hint: all sets at target or more but not +2 suggests one more rep than the weakest set', () => {
+  const s = sess('2026-11-08', [[60, 9, true], [60, 8, true], [60, 9, true]]);
+  assert.deepEqual(suggestRepIncrease([s], 'ex1'), { suggest: true, reps: 9 });
+});
+
+test('no rep hint below target, with an unfinished set, or when the weight hint applies', () => {
+  assert.equal(suggestRepIncrease([sess('2026-11-08', [[60, 8, true], [60, 7, true], [60, 8, true]])], 'ex1').suggest, false);
+  assert.equal(suggestRepIncrease([sess('2026-11-08', [[60, 8, true], [60, 8, true], [60, 8, false]])], 'ex1').suggest, false);
+  assert.equal(suggestRepIncrease([sess('2026-11-08', reps(60, 10))], 'ex1').suggest, false);
+  assert.equal(suggestRepIncrease([], 'ex1').suggest, false);
+});
+
+test('bodyweight (0 kg) keeps getting rep hints beyond +2', () => {
+  assert.deepEqual(suggestRepIncrease([sess('2026-11-08', reps(0, 12))], 'ex1'), { suggest: true, reps: 13 });
 });

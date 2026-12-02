@@ -105,22 +105,28 @@ test('opening Today alone saves nothing, and exercises added to the routine late
   } finally { await app.close(); }
 });
 
-test('suggestion appears after 3 matching sessions and applies +2,5 to pending sets', async () => {
-  const history = [past('2026-09-20', 60), past('2026-09-27', 60), past('2026-10-04', 60)];
-  const app = await openApp(server.url, { seed: routineState({ history }) });
+test('weight suggestion appears after one session 2 reps over target and applies to pending sets', async () => {
+  const app = await openApp(server.url, { seed: routineState({ history: [past('2026-10-04', 60, { reps: 10 })] }) });
   try {
     const hint = app.page.locator('.suggestion');
     assert.match(await hint.innerText(), /62,5/);
     await hint.click();
     const sets = todaySessions(await readState(app.page))[0].exercises[0].sets;
     assert.deepEqual(sets.map((x) => x.weight), [62.5, 62.5, 62.5]);
+    assert.deepEqual(sets.map((x) => x.reps), [8, 8, 8], 'new weight restarts at the bottom of the rep range');
   } finally { await app.close(); }
 });
 
-test('no suggestion with only 2 matching sessions', async () => {
-  const app = await openApp(server.url, { seed: routineState({ history: [past('2026-09-27', 60), past('2026-10-04', 60)] }) });
+test('at target reps the card suggests one more rep instead, and applies it to pending sets', async () => {
+  const app = await openApp(server.url, { seed: routineState({ history: [past('2026-10-04', 60)] }) });
   try {
     assert.equal(await app.page.locator('.suggestion').count(), 0);
+    const hint = app.page.locator('.rep-hint');
+    assert.match(await hint.innerText(), /9 rep/);
+    await hint.click();
+    const sets = todaySessions(await readState(app.page))[0].exercises[0].sets;
+    assert.deepEqual(sets.map((x) => x.reps), [9, 9, 9]);
+    assert.equal(await app.page.locator('.rep-hint').count(), 0);
   } finally { await app.close(); }
 });
 

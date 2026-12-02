@@ -1,4 +1,4 @@
-import { localDateISO, startOrResumeSession, suggestWeightIncrease, personalRecord, sessionStats } from '../logic.js';
+import { localDateISO, startOrResumeSession, suggestWeightIncrease, suggestRepIncrease, personalRecord, sessionStats } from '../logic.js';
 
 export const formatKg = (n) => String(n).replace('.', ',');
 const round = (n) => Math.round(n * 100) / 100;
@@ -98,13 +98,21 @@ export function renderSessionEditor(container, session, ctx, { showHints = true 
     const record = personalRecord(state.sessions, ex.exerciseId);
     card.append(head, el('div', 'muted ex-target', `${ex.targetSets} × ${ex.targetReps}${record ? ` · Récord ${formatKg(record)} kg` : ''}`));
 
-    const hint = showHints ? suggestWeightIncrease(others, ex.exerciseId, state.settings) : { suggest: false };
-    if (hint.suggest) {
+    // Double progression: suggest more weight once the reps are there, otherwise one more rep.
+    // A hint disappears once every pending set already carries it.
+    const pending = ex.sets.filter((x) => !x.done);
+    const weightHint = showHints ? suggestWeightIncrease(others, ex.exerciseId, state.settings) : { suggest: false };
+    const repHint = showHints && !weightHint.suggest ? suggestRepIncrease(others, ex.exerciseId) : { suggest: false };
+    const applyToPending = (fn) => edit((t) => t.exercises.find((e) => e.exerciseId === ex.exerciseId).sets.forEach((x) => { if (!x.done) fn(x); }));
+    if (weightHint.suggest && pending.some((x) => x.weight < weightHint.newWeight)) {
       const b = el('button', 'suggestion');
-      b.append(el('span', 'arrow', '↑'), el('span', '', `Subí a ${formatKg(hint.newWeight)} kg`));
-      b.addEventListener('click', () => edit((t) => {
-        t.exercises.find((e) => e.exerciseId === ex.exerciseId).sets.forEach((x) => { if (!x.done) x.weight = hint.newWeight; });
-      }));
+      b.append(el('span', 'arrow', '↑'), el('span', '', `Subí a ${formatKg(weightHint.newWeight)} kg`));
+      b.addEventListener('click', () => applyToPending((x) => { x.weight = weightHint.newWeight; x.reps = ex.targetReps; }));
+      card.appendChild(b);
+    } else if (repHint.suggest && pending.some((x) => x.reps < repHint.reps)) {
+      const b = el('button', 'rep-hint');
+      b.append(el('span', 'arrow', '+1'), el('span', '', `Probá ${repHint.reps} reps por serie`));
+      b.addEventListener('click', () => applyToPending((x) => { x.reps = Math.max(x.reps, repHint.reps); }));
       card.appendChild(b);
     }
     ex.sets.forEach((set, i) => card.appendChild(setRow(ex, set, i, edit, () => container)));
