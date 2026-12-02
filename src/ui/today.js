@@ -99,23 +99,27 @@ export function renderSessionEditor(container, session, ctx, { showHints = true 
     card.append(head, el('div', 'muted ex-target', `${ex.targetSets} × ${REP_RANGE.min}–${REP_RANGE.max}${record ? ` · Récord ${formatKg(record)} kg` : ''}`));
 
     // Double progression: suggest more weight once the reps are there, otherwise one more rep.
-    // A hint disappears once every pending set already carries it.
-    const pending = ex.sets.filter((x) => !x.done);
+    // A hint only makes sense at the weight it was computed from: it hides as soon as any set of this
+    // exercise carries another weight (the user moved on by themselves) and once every pending set has it.
     const weightHint = showHints ? suggestWeightIncrease(others, ex.exerciseId, state.settings) : { suggest: false };
     const repHint = showHints && !weightHint.suggest ? suggestRepIncrease(others, ex.exerciseId) : { suggest: false };
     const applyToPending = (fn) => edit((t) => t.exercises.find((e) => e.exerciseId === ex.exerciseId).sets.forEach((x) => { if (!x.done) fn(x); }));
-    if (weightHint.suggest && pending.some((x) => x.weight < weightHint.newWeight)) {
-      const b = el('button', 'suggestion');
-      b.append(el('span', 'arrow', '↑'), el('span', '', `Subí a ${formatKg(weightHint.newWeight)} kg`));
-      b.addEventListener('click', () => applyToPending((x) => { x.weight = weightHint.newWeight; x.reps = REP_RANGE.min; }));
-      card.appendChild(b);
-    } else if (repHint.suggest && pending.some((x) => x.reps < repHint.reps)) {
-      const b = el('button', 'rep-hint');
-      b.append(el('span', 'arrow', '+1'), el('span', '', `Probá ${repHint.reps} reps por serie`));
-      b.addEventListener('click', () => applyToPending((x) => { x.reps = Math.max(x.reps, repHint.reps); }));
-      card.appendChild(b);
+    let hintEl = null;
+    let hintWanted = () => false;
+    if (weightHint.suggest) {
+      hintEl = el('button', 'suggestion');
+      hintEl.append(el('span', 'arrow', '↑'), el('span', '', `Subí a ${formatKg(weightHint.newWeight)} kg`));
+      hintEl.addEventListener('click', () => applyToPending((x) => { x.weight = weightHint.newWeight; x.reps = REP_RANGE.min; }));
+      hintWanted = () => ex.sets.every((x) => x.weight === weightHint.fromWeight) && ex.sets.some((x) => !x.done);
+    } else if (repHint.suggest) {
+      hintEl = el('button', 'rep-hint');
+      hintEl.append(el('span', 'arrow', '+1'), el('span', '', `Probá ${repHint.reps} reps por serie`));
+      hintEl.addEventListener('click', () => applyToPending((x) => { x.reps = Math.max(x.reps, repHint.reps); }));
+      hintWanted = () => ex.sets.every((x) => x.weight === repHint.weight) && ex.sets.some((x) => !x.done && x.reps < repHint.reps);
     }
-    ex.sets.forEach((set, i) => card.appendChild(setRow(ex, set, i, edit, () => container)));
+    const refreshHint = () => { if (hintEl) hintEl.hidden = !hintWanted(); };
+    if (hintEl) { card.appendChild(hintEl); refreshHint(); }
+    ex.sets.forEach((set, i) => card.appendChild(setRow(ex, set, i, edit, () => container, refreshHint)));
     container.appendChild(card);
   }
 
@@ -153,7 +157,7 @@ function syncProgress(container, key, done) {
   if (fin) fin.classList.toggle('ready', rows.length > 0 && doneRows === rows.length);
 }
 
-function setRow(ex, set, i, edit, getContainer) {
+function setRow(ex, set, i, edit, getContainer, onChange = () => {}) {
   const key = `${ex.exerciseId}:${i}`;
   const row = el('div', 'set');
   row.dataset.set = String(i);
@@ -182,9 +186,10 @@ function setRow(ex, set, i, edit, getContainer) {
     paint(set);
     save({ done: set.done });
     syncProgress(getContainer(), key, set.done);
+    onChange();
   });
-  const setWeight = (n) => { set.weight = n; w.value = fieldText(n, formatKg); paint(set); save({ weight: n }); };
-  const setReps = (n) => { set.reps = n; r.value = fieldText(n, String); paint(set); save({ reps: n }); };
+  const setWeight = (n) => { set.weight = n; w.value = fieldText(n, formatKg); paint(set); save({ weight: n }); onChange(); };
+  const setReps = (n) => { set.reps = n; r.value = fieldText(n, String); paint(set); save({ reps: n }); onChange(); };
   // Leaving a field empty or invalid shows the saved value again instead of a blank box.
   w.addEventListener('blur', () => { w.value = fieldText(set.weight, formatKg); });
   r.addEventListener('blur', () => { r.value = fieldText(set.reps, String); });
@@ -194,11 +199,11 @@ function setRow(ex, set, i, edit, getContainer) {
   row.querySelector('.r-plus').addEventListener('click', () => setReps(set.reps + 1));
   w.addEventListener('input', () => {
     const n = parseNumber(w.value);
-    if (n !== null) { set.weight = n; paint(set); save({ weight: n }); }
+    if (n !== null) { set.weight = n; paint(set); save({ weight: n }); onChange(); }
   });
   r.addEventListener('input', () => {
     const n = parseNumber(r.value);
-    if (n !== null && Number.isInteger(n)) { set.reps = n; paint(set); save({ reps: n }); }
+    if (n !== null && Number.isInteger(n)) { set.reps = n; paint(set); save({ reps: n }); onChange(); }
   });
   return row;
 }

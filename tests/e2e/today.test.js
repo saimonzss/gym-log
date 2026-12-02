@@ -133,7 +133,7 @@ test('at target reps the card suggests one more rep instead, and applies it to p
     await hint.click();
     const sets = todaySessions(await readState(app.page))[0].exercises[0].sets;
     assert.deepEqual(sets.map((x) => x.reps), [9, 9, 9]);
-    assert.equal(await app.page.locator('.rep-hint').count(), 0);
+    assert.equal(await app.page.locator('.rep-hint').isVisible(), false);
   } finally { await app.close(); }
 });
 
@@ -238,5 +238,29 @@ test('clearing a weight and leaving the field restores the saved value', async (
     await w.fill('');
     await w.blur();
     assert.equal(await w.inputValue(), '60');
+  } finally { await app.close(); }
+});
+
+test('changing the weight yourself hides the rep hint, and putting it back shows it again', async () => {
+  const app = await openApp(server.url, { seed: routineState({ history: [past('2026-10-04', 50)] }) });
+  try {
+    const hint = app.page.locator('.rep-hint');
+    assert.equal(await hint.isVisible(), true);
+    await app.page.locator('.w-plus').first().click(); // 52,5 on set 1 only
+    assert.equal(await hint.isVisible(), false);
+    await app.page.locator('.w-minus').first().click(); // back to 50
+    assert.equal(await hint.isVisible(), true);
+    await app.page.locator('.w-input').nth(2).fill('55');
+    assert.equal(await hint.isVisible(), false);
+  } finally { await app.close(); }
+});
+
+test('changing the weight yourself hides the weight hint too', async () => {
+  const app = await openApp(server.url, { seed: routineState({ history: [past('2026-10-04', 60, { reps: 10 })] }) });
+  try {
+    const hint = app.page.locator('.suggestion');
+    assert.equal(await hint.isVisible(), true);
+    await app.page.locator('.w-input').first().fill('65');
+    assert.equal(await hint.isVisible(), false);
   } finally { await app.close(); }
 });

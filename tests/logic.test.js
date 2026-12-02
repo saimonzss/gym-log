@@ -195,7 +195,7 @@ test('resuming a day that became a rest day returns the saved session unchanged'
 const reps = (w, r) => [[w, r, true], [w, r, true], [w, r, true]]; // 3 done sets, target 3x8 in sess()
 
 test('weight hint after ONE session with every set 2 reps over target', () => {
-  assert.deepEqual(suggestWeightIncrease([sess('2026-11-08', reps(60, 10))], 'ex1', settings), { suggest: true, newWeight: 62.5 });
+  assert.deepEqual(suggestWeightIncrease([sess('2026-11-08', reps(60, 10))], 'ex1', settings), { suggest: true, newWeight: 62.5, fromWeight: 60 });
 });
 
 test('no weight hint when a set is only 1 rep over target', () => {
@@ -228,7 +228,7 @@ test('weight hint step: 2.5 kg from 20 kg up, 2 kg from 10 kg, 1 kg below', () =
 
 test('rep hint: all sets at target or more but not +2 suggests one more rep than the weakest set', () => {
   const s = sess('2026-11-08', [[60, 9, true], [60, 8, true], [60, 9, true]]);
-  assert.deepEqual(suggestRepIncrease([s], 'ex1'), { suggest: true, reps: 9 });
+  assert.deepEqual(suggestRepIncrease([s], 'ex1'), { suggest: true, reps: 9, weight: 60 });
 });
 
 test('no rep hint below target, with an unfinished set, or when the weight hint applies', () => {
@@ -241,16 +241,24 @@ test('no rep hint below target, with an unfinished set, or when the weight hint 
 test('the rep range is always 8 to 10, whatever the routine target says', () => {
   const at12 = (r) => sess('2026-11-08', reps(60, r), { targetReps: 12 });
   assert.equal(suggestWeightIncrease([at12(10)], 'ex1', settings).suggest, true, '10 reps is the top even if the routine says 12');
-  assert.deepEqual(suggestRepIncrease([at12(9)], 'ex1'), { suggest: true, reps: 10 });
+  assert.deepEqual(suggestRepIncrease([at12(9)], 'ex1'), { suggest: true, reps: 10, weight: 60 });
   assert.equal(suggestRepIncrease([at12(10)], 'ex1').suggest, false);
 });
 
 test('rep hints never go above 10 and start only from 8', () => {
   assert.equal(suggestRepIncrease([sess('2026-11-08', reps(60, 7), { targetReps: 6 })], 'ex1').suggest, false);
-  assert.deepEqual(suggestRepIncrease([sess('2026-11-08', reps(60, 9))], 'ex1'), { suggest: true, reps: 10 });
+  assert.deepEqual(suggestRepIncrease([sess('2026-11-08', reps(60, 9))], 'ex1'), { suggest: true, reps: 10, weight: 60 });
 });
 
 test('bodyweight (0 kg) stops suggesting reps at 10', () => {
-  assert.deepEqual(suggestRepIncrease([sess('2026-11-08', reps(0, 9))], 'ex1'), { suggest: true, reps: 10 });
+  assert.deepEqual(suggestRepIncrease([sess('2026-11-08', reps(0, 9))], 'ex1'), { suggest: true, reps: 10, weight: 0 });
   assert.equal(suggestRepIncrease([sess('2026-11-08', reps(0, 10))], 'ex1').suggest, false);
+});
+
+test('a session with mixed weights (moving up on your own) gives no hint; a clean session at the new weight restarts at 8', () => {
+  const mixed = sess('2026-11-08', [[55, 8, true], [50, 8, true], [50, 8, true]]);
+  assert.equal(suggestRepIncrease([mixed], 'ex1').suggest, false);
+  assert.equal(suggestWeightIncrease([mixed], 'ex1', settings).suggest, false);
+  const clean = sess('2026-11-15', reps(55, 8));
+  assert.deepEqual(suggestRepIncrease([mixed, clean], 'ex1'), { suggest: true, reps: 9, weight: 55 });
 });

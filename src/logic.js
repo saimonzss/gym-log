@@ -47,7 +47,7 @@ export function suggestWeightIncrease(sessions, exerciseId, settings) {
   const clean = lastCleanEntry(sessions, exerciseId);
   if (!clean || !(clean.weight > 0)) return { suggest: false };
   if (!clean.entry.sets.every((x) => x.reps >= REP_RANGE.max)) return { suggest: false };
-  return { suggest: true, newWeight: Math.round((clean.weight + weightStep(clean.weight, settings)) * 100) / 100 };
+  return { suggest: true, newWeight: Math.round((clean.weight + weightStep(clean.weight, settings)) * 100) / 100, fromWeight: clean.weight };
 }
 
 // Inside the range and below its top: aim one rep above the weakest set, never past the top.
@@ -56,7 +56,7 @@ export function suggestRepIncrease(sessions, exerciseId) {
   if (!clean) return { suggest: false };
   const weakest = Math.min(...clean.entry.sets.map((x) => x.reps));
   if (weakest < REP_RANGE.min || weakest >= REP_RANGE.max) return { suggest: false };
-  return { suggest: true, reps: weakest + 1 };
+  return { suggest: true, reps: weakest + 1, weight: clean.weight };
 }
 
 export function startOrResumeSession(state, dateISO) {
