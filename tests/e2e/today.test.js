@@ -117,6 +117,13 @@ test('weight suggestion appears after one session 2 reps over target and applies
   } finally { await app.close(); }
 });
 
+test('the card shows the 8–10 rep range', async () => {
+  const app = await openApp(server.url, { seed: routineState() });
+  try {
+    assert.match(await app.page.locator('.ex-target').first().innerText(), /3 × 8–10/);
+  } finally { await app.close(); }
+});
+
 test('at target reps the card suggests one more rep instead, and applies it to pending sets', async () => {
   const app = await openApp(server.url, { seed: routineState({ history: [past('2026-10-04', 60)] }) });
   try {

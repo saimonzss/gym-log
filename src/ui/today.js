@@ -1,4 +1,4 @@
-import { localDateISO, startOrResumeSession, suggestWeightIncrease, suggestRepIncrease, personalRecord, sessionStats } from '../logic.js';
+import { localDateISO, startOrResumeSession, suggestWeightIncrease, suggestRepIncrease, personalRecord, sessionStats, REP_RANGE } from '../logic.js';
 
 export const formatKg = (n) => String(n).replace('.', ',');
 const round = (n) => Math.round(n * 100) / 100;
@@ -96,7 +96,7 @@ export function renderSessionEditor(container, session, ctx, { showHints = true 
     const head = el('div', 'ex-head');
     head.append(el('h2', 'ex-title', ex.name), el('span', 'chip' + (doneCount === ex.sets.length && doneCount ? ' complete' : ''), `${doneCount}/${ex.sets.length}`));
     const record = personalRecord(state.sessions, ex.exerciseId);
-    card.append(head, el('div', 'muted ex-target', `${ex.targetSets} × ${ex.targetReps}${record ? ` · Récord ${formatKg(record)} kg` : ''}`));
+    card.append(head, el('div', 'muted ex-target', `${ex.targetSets} × ${REP_RANGE.min}–${REP_RANGE.max}${record ? ` · Récord ${formatKg(record)} kg` : ''}`));
 
     // Double progression: suggest more weight once the reps are there, otherwise one more rep.
     // A hint disappears once every pending set already carries it.
@@ -107,7 +107,7 @@ export function renderSessionEditor(container, session, ctx, { showHints = true 
     if (weightHint.suggest && pending.some((x) => x.weight < weightHint.newWeight)) {
       const b = el('button', 'suggestion');
       b.append(el('span', 'arrow', '↑'), el('span', '', `Subí a ${formatKg(weightHint.newWeight)} kg`));
-      b.addEventListener('click', () => applyToPending((x) => { x.weight = weightHint.newWeight; x.reps = ex.targetReps; }));
+      b.addEventListener('click', () => applyToPending((x) => { x.weight = weightHint.newWeight; x.reps = REP_RANGE.min; }));
       card.appendChild(b);
     } else if (repHint.suggest && pending.some((x) => x.reps < repHint.reps)) {
       const b = el('button', 'rep-hint');

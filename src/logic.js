@@ -24,11 +24,10 @@ export function prefillSets(sessions, exerciseId, targetSets, targetReps) {
   return sets.slice(0, targetSets);
 }
 
-// Double progression (ACSM: add load once every set beats the target by 1–2 reps).
-// The rep target is the floor of the range; the ceiling is target + REPS_ABOVE_TARGET.
-// Only the latest session with done sets counts. settings.progressionSessions is kept in saved data
-// for backup compatibility but no longer used.
-const REPS_ABOVE_TARGET = 2;
+// Double progression (ACSM: add load once every set beats the bottom of the range by 1–2 reps) inside a
+// fixed rep range the user trains in, whatever reps the routine lists. Only the latest session with
+// done sets counts. settings.progressionSessions is kept in saved data for backup compatibility but unused.
+export const REP_RANGE = { min: 8, max: 10 };
 
 // Smallest sensible jump: 2.5 kg for bars and machines, less for light dumbbells (keeps it near 10 %).
 function weightStep(weight, settings) {
@@ -47,19 +46,16 @@ function lastCleanEntry(sessions, exerciseId) {
 export function suggestWeightIncrease(sessions, exerciseId, settings) {
   const clean = lastCleanEntry(sessions, exerciseId);
   if (!clean || !(clean.weight > 0)) return { suggest: false };
-  const goal = clean.entry.targetReps + REPS_ABOVE_TARGET;
-  if (!clean.entry.sets.every((x) => x.reps >= goal)) return { suggest: false };
+  if (!clean.entry.sets.every((x) => x.reps >= REP_RANGE.max)) return { suggest: false };
   return { suggest: true, newWeight: Math.round((clean.weight + weightStep(clean.weight, settings)) * 100) / 100 };
 }
 
-// While the weight hint does not apply yet: all sets reached the target, so aim one rep above the weakest set.
+// Inside the range and below its top: aim one rep above the weakest set, never past the top.
 export function suggestRepIncrease(sessions, exerciseId) {
   const clean = lastCleanEntry(sessions, exerciseId);
   if (!clean) return { suggest: false };
-  const { entry, weight } = clean;
-  const weakest = Math.min(...entry.sets.map((x) => x.reps));
-  if (weakest < entry.targetReps) return { suggest: false };
-  if (weight > 0 && weakest >= entry.targetReps + REPS_ABOVE_TARGET) return { suggest: false };
+  const weakest = Math.min(...clean.entry.sets.map((x) => x.reps));
+  if (weakest < REP_RANGE.min || weakest >= REP_RANGE.max) return { suggest: false };
   return { suggest: true, reps: weakest + 1 };
 }
 

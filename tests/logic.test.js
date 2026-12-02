@@ -238,6 +238,19 @@ test('no rep hint below target, with an unfinished set, or when the weight hint 
   assert.equal(suggestRepIncrease([], 'ex1').suggest, false);
 });
 
-test('bodyweight (0 kg) keeps getting rep hints beyond +2', () => {
-  assert.deepEqual(suggestRepIncrease([sess('2026-11-08', reps(0, 12))], 'ex1'), { suggest: true, reps: 13 });
+test('the rep range is always 8 to 10, whatever the routine target says', () => {
+  const at12 = (r) => sess('2026-11-08', reps(60, r), { targetReps: 12 });
+  assert.equal(suggestWeightIncrease([at12(10)], 'ex1', settings).suggest, true, '10 reps is the top even if the routine says 12');
+  assert.deepEqual(suggestRepIncrease([at12(9)], 'ex1'), { suggest: true, reps: 10 });
+  assert.equal(suggestRepIncrease([at12(10)], 'ex1').suggest, false);
+});
+
+test('rep hints never go above 10 and start only from 8', () => {
+  assert.equal(suggestRepIncrease([sess('2026-11-08', reps(60, 7), { targetReps: 6 })], 'ex1').suggest, false);
+  assert.deepEqual(suggestRepIncrease([sess('2026-11-08', reps(60, 9))], 'ex1'), { suggest: true, reps: 10 });
+});
+
+test('bodyweight (0 kg) stops suggesting reps at 10', () => {
+  assert.deepEqual(suggestRepIncrease([sess('2026-11-08', reps(0, 9))], 'ex1'), { suggest: true, reps: 10 });
+  assert.equal(suggestRepIncrease([sess('2026-11-08', reps(0, 10))], 'ex1').suggest, false);
 });
